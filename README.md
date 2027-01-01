@@ -105,6 +105,8 @@ OpenRouter is optional for clip discovery. Set `OPENROUTER_MODEL=openrouter/free
 
 ## Development phases
 
+The checked project roadmap and acceptance gates are in [docs/PROJECT_PLAN.md](docs/PROJECT_PLAN.md).
+
 1. Run and verify media probing, audio extraction, and separate multi-clip exports.
 2. Add typed FastAPI job endpoints and the four-stage LangGraph workflow: transcript, discovery, scoring, captions.
 3. Add Next.js review/editor UI with stable `/projects/[projectId]?clip=[clipId]` routes.
