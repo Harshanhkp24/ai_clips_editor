@@ -1,18 +1,21 @@
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import subprocess
 import uuid
 from pathlib import Path
 from typing import Annotated
 
+from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 ROOT = Path(__file__).resolve().parent
+load_dotenv(ROOT.parent / ".env")
 OUTPUT_DIR = Path.home() / ".ai-video-editor" / "exports"
 app = FastAPI(title="AI Video Editor Local API", version="0.1.0")
 
@@ -41,6 +44,12 @@ class RenderRequest(BaseModel):
 
 
 def executable(name: str) -> str:
+    configured = os.getenv(f"{name.upper()}_PATH")
+    if configured:
+        path = Path(configured).expanduser()
+        if path.is_file():
+            return str(path)
+        raise HTTPException(503, f"Configured {name} path does not exist: {path}")
     found = shutil.which(name)
     if not found:
         raise HTTPException(503, f"{name} is not installed or not on PATH.")
@@ -58,7 +67,14 @@ def checked_media_path(raw_path: str) -> Path:
 
 @app.get("/api/health")
 def health():
-    return {"status": "ok", "mode": "local", "ffmpeg": bool(shutil.which("ffmpeg")), "ffprobe": bool(shutil.which("ffprobe"))}
+    available = {}
+    for name in ("ffmpeg", "ffprobe"):
+        try:
+            executable(name)
+            available[name] = True
+        except HTTPException:
+            available[name] = False
+    return {"status": "ok", "mode": "local", **available}
 
 
 @app.post("/api/probe")
