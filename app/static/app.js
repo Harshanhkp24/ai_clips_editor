@@ -61,9 +61,11 @@ probeButton.addEventListener('click', async () => {
 });
 transcribeButton.addEventListener('click', async () => {
   if (!media) return showMessage('Inspect a video first.');
-  transcribeButton.disabled = true; transcribeButton.textContent = 'Transcribing locally...'; message.classList.add('hidden');
+  const modelName = document.querySelector('#whisper-model').value;
+  transcribeButton.disabled = true; transcribeButton.textContent = 'Transcribing locally...';
+  showMessage(`Loading the ${modelName} model and transcribing locally. First use may download model weights; keep this page open.`, true);
   try {
-    const result = await api('/api/transcribe', { path: media.path, model: document.querySelector('#whisper-model').value });
+    const result = await api('/api/transcribe', { path: media.path, model: modelName });
     transcriptInput.value = result.srt;
     suggestButton.disabled = !result.segments.length;
     document.querySelector('#transcript-status').textContent = `${result.language.toUpperCase()} detected - ${result.word_count} word timestamps - processed locally`;
