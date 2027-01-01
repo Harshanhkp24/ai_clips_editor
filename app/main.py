@@ -5,6 +5,7 @@ import os
 import shutil
 import subprocess
 import uuid
+from functools import lru_cache
 from pathlib import Path
 from typing import Annotated
 
@@ -43,6 +44,34 @@ class RenderRequest(BaseModel):
     name: str = Field(default="clip", min_length=1, max_length=80)
 
 
+class TranscribeRequest(BaseModel):
+    path: str = Field(min_length=1)
+    model: str = Field(default="small", pattern=r"^(small|medium|large-v3)$")
+
+
+class TranscriptWord(BaseModel):
+    start: float
+    end: float
+    text: str
+    probability: float | None = None
+
+
+class TranscriptSegment(BaseModel):
+    start: float
+    end: float
+    text: str
+    words: list[TranscriptWord]
+
+
+class TranscribeResponse(BaseModel):
+    language: str
+    language_probability: float
+    duration: float
+    segments: list[TranscriptSegment]
+    word_count: int
+    srt: str
+
+
 def executable(name: str) -> str:
     configured = os.getenv(f"{name.upper()}_PATH")
     if configured:
@@ -63,6 +92,27 @@ def checked_media_path(raw_path: str) -> Path:
     if path.suffix.lower() not in {".mp4", ".mov", ".mkv", ".webm", ".m4v", ".avi"}:
         raise HTTPException(415, "Choose a supported video file (MP4, MOV, MKV, WebM, M4V, or AVI).")
     return path
+
+
+@lru_cache(maxsize=2)
+def load_whisper_model(model_name: str):
+    from faster_whisper import WhisperModel
+
+    cache_dir = Path.home() / ".cache" / "clips-ai" / "faster-whisper"
+    return WhisperModel(
+        model_name,
+        device=os.getenv("WHISPER_DEVICE", "cpu"),
+        compute_type=os.getenv("WHISPER_COMPUTE_TYPE", "int8"),
+        download_root=str(cache_dir),
+    )
+
+
+def srt_timestamp(seconds: float) -> str:
+    milliseconds = max(0, round(seconds * 1000))
+    hours, remainder = divmod(milliseconds, 3_600_000)
+    minutes, remainder = divmod(remainder, 60_000)
+    whole_seconds, milliseconds = divmod(remainder, 1000)
+    return f"{hours:02}:{minutes:02}:{whole_seconds:02},{milliseconds:03}"
 
 
 @app.get("/api/health")
@@ -99,6 +149,45 @@ def probe(request: ProbeRequest):
         "frame_rate": video.get("r_frame_rate"), "video_codec": video.get("codec_name"),
         "audio_tracks": audio_tracks,
     }
+
+
+@app.post("/api/transcribe", response_model=TranscribeResponse)
+def transcribe(request: TranscribeRequest):
+    path = checked_media_path(request.path)
+    try:
+        model = load_whisper_model(request.model)
+        segments, info = model.transcribe(str(path), word_timestamps=True, vad_filter=True)
+        transcript: list[TranscriptSegment] = []
+        srt_blocks: list[str] = []
+        word_count = 0
+        for index, segment in enumerate(segments, start=1):
+            text = segment.text.strip()
+            if not text:
+                continue
+            words = [
+                TranscriptWord(
+                    start=float(word.start), end=float(word.end), text=word.word,
+                    probability=float(word.probability) if word.probability is not None else None,
+                )
+                for word in (segment.words or [])
+            ]
+            word_count += len(words)
+            item = TranscriptSegment(start=float(segment.start), end=float(segment.end), text=text, words=words)
+            transcript.append(item)
+            srt_blocks.append(f"{index}\n{srt_timestamp(item.start)} --> {srt_timestamp(item.end)}\n{text}")
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(500, f"Local transcription failed: {exc}") from exc
+
+    return TranscribeResponse(
+        language=info.language,
+        language_probability=float(info.language_probability),
+        duration=float(info.duration),
+        segments=transcript,
+        word_count=word_count,
+        srt="\n\n".join(srt_blocks),
+    )
 
 
 @app.post("/api/candidates")

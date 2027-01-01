@@ -1,6 +1,7 @@
 const pathInput = document.querySelector('#video-path');
 const probeButton = document.querySelector('#probe-btn');
 const transcriptInput = document.querySelector('#transcript-input');
+const transcribeButton = document.querySelector('#transcribe-btn');
 const suggestButton = document.querySelector('#suggest-btn');
 const message = document.querySelector('#message');
 let media = null;
@@ -43,10 +44,23 @@ probeButton.addEventListener('click', async () => {
     media = await api('/api/probe', { path: pathInput.value.trim() });
     document.querySelector('#video-meta').classList.remove('hidden');
     document.querySelector('#video-meta').textContent = `${media.name}  ·  ${seconds(media.duration)}  ·  ${media.width || '?'} × ${media.height || '?'}  ·  ${media.audio_tracks} audio track${media.audio_tracks === 1 ? '' : 's'}`;
+    transcribeButton.disabled = false;
     suggestButton.disabled = false;
-    showMessage('Video inspected. Add a timestamped transcript to find clip moments.', true);
+    showMessage('Video inspected. Transcribe it locally or paste a timestamped transcript.', true);
   } catch (error) { showMessage(error.message); }
   finally { probeButton.disabled = false; probeButton.innerHTML = 'Inspect video <span>→</span>'; }
+});
+transcribeButton.addEventListener('click', async () => {
+  if (!media) return showMessage('Inspect a video first.');
+  transcribeButton.disabled = true; transcribeButton.textContent = 'Transcribing locally...'; message.classList.add('hidden');
+  try {
+    const result = await api('/api/transcribe', { path: media.path, model: document.querySelector('#whisper-model').value });
+    transcriptInput.value = result.srt;
+    suggestButton.disabled = !result.segments.length;
+    document.querySelector('#transcript-status').textContent = `${result.language.toUpperCase()} detected - ${result.word_count} word timestamps - processed locally`;
+    showMessage(`Local transcription ready: ${result.segments.length} timed segments. Review the text, then find clip moments.`, true);
+  } catch (error) { showMessage(error.message); }
+  finally { transcribeButton.disabled = false; transcribeButton.textContent = 'Transcribe locally'; }
 });
 suggestButton.addEventListener('click', async () => {
   if (!media) return showMessage('Inspect a video first.');
