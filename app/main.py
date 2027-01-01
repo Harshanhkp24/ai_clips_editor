@@ -35,6 +35,16 @@ class CandidateRequest(BaseModel):
     duration: float = Field(gt=0)
     segments: list[Segment]
     target_seconds: float = Field(default=45, ge=10, le=180)
+    use_openrouter: bool = False
+
+
+class ClipDiscoveryItem(BaseModel):
+    first_segment: int = Field(ge=0)
+    last_segment: int = Field(ge=0)
+    title: str = Field(min_length=1, max_length=120)
+    hook: str = Field(min_length=1, max_length=240)
+    summary: str = Field(min_length=1, max_length=500)
+    score: int = Field(ge=0, le=100)
 
 
 class RenderRequest(BaseModel):
@@ -124,7 +134,11 @@ def health():
             available[name] = True
         except HTTPException:
             available[name] = False
-    return {"status": "ok", "mode": "local", **available}
+    return {
+        "status": "ok", "mode": "local", **available,
+        "openrouter_configured": bool(os.getenv("OPENROUTER_API_KEY")),
+        "openrouter_model": os.getenv("OPENROUTER_MODEL", "openrouter/free"),
+    }
 
 
 @app.post("/api/probe")
@@ -197,6 +211,10 @@ def candidates(request: CandidateRequest):
     valid = [s for s in request.segments if s.start < s.end and s.start < request.duration]
     if not valid:
         raise HTTPException(422, "No transcript segments fall within the video duration.")
+    if request.use_openrouter:
+        if not os.getenv("OPENROUTER_API_KEY"):
+            raise HTTPException(503, "Add OPENROUTER_API_KEY to the local .env file to enable OpenRouter discovery.")
+        return {"candidates": openrouter_candidates(valid, request.duration, request.target_seconds), "source": "openrouter"}
     # Group neighboring transcript segments into readable windows near the requested duration.
     clips: list[dict] = []
     group: list[Segment] = []
@@ -208,7 +226,65 @@ def candidates(request: CandidateRequest):
         group.append(segment)
     if group:
         clips.append(make_candidate(group, request.duration))
-    return {"candidates": clips}
+    return {"candidates": clips, "source": "local"}
+
+
+def openrouter_candidates(segments: list[Segment], duration: float, target_seconds: float) -> list[dict]:
+    from openai import OpenAI
+
+    indexed = [{"index": index, "start": segment.start, "end": segment.end, "text": segment.text} for index, segment in enumerate(segments)]
+    prompt = (
+        "Find distinct standalone short-video moments in this transcript. Return JSON only in this exact shape: "
+        '{"clips":[{"first_segment":0,"last_segment":3,"title":"...","hook":"...","summary":"...","score":82}]}. '
+        f"Return 2 to 8 non-overlapping clips near {target_seconds} seconds each. Never return one clip covering the whole video. "
+        "Use inclusive zero-based segment indices from the supplied transcript; do not invent or alter transcript text. "
+        "Prefer strong hooks, complete explanations or Q&A, clear context, and natural endings. Keep title, hook, and summary concise. "
+        f"Video duration is {duration:.2f} seconds. Transcript segments: {json.dumps(indexed, ensure_ascii=False)}"
+    )
+    try:
+        client = OpenAI(
+            api_key=os.environ["OPENROUTER_API_KEY"],
+            base_url="https://openrouter.ai/api/v1",
+            timeout=90.0,
+            max_retries=1,
+        )
+        response = client.chat.completions.create(
+            model=os.getenv("OPENROUTER_MODEL", "openrouter/free"),
+            messages=[
+                {"role": "system", "content": "You discover short clips from timestamped transcripts. Return valid JSON only."},
+                {"role": "user", "content": prompt},
+            ],
+            response_format={"type": "json_object"},
+            temperature=0.2,
+            max_tokens=3000,
+        )
+        payload = json.loads(response.choices[0].message.content or "{}")
+        items = [ClipDiscoveryItem.model_validate(item) for item in payload.get("clips", [])]
+    except Exception as exc:
+        raise HTTPException(502, "OpenRouter discovery failed. Check the API key, free-model availability, and network, then retry.") from exc
+
+    results: list[dict] = []
+    used: set[int] = set()
+    for item in items:
+        if item.first_segment >= len(segments) or item.last_segment >= len(segments) or item.last_segment < item.first_segment:
+            continue
+        indices = set(range(item.first_segment, item.last_segment + 1))
+        if used.intersection(indices):
+            continue
+        group = segments[item.first_segment:item.last_segment + 1]
+        start = max(0, group[0].start - 1.0)
+        end = min(duration, group[-1].end + 1.0)
+        if end <= start or end - start > target_seconds * 2.0:
+            continue
+        results.append({
+            "id": str(uuid.uuid4())[:8], "start": round(start, 2), "end": round(end, 2),
+            "duration": round(end - start, 2), "text": " ".join(segment.text.strip() for segment in group),
+            "title": item.title, "hook": item.hook, "summary": item.summary, "score": item.score,
+        })
+        used.update(indices)
+    if not results:
+        raise HTTPException(502, "OpenRouter returned no valid, distinct clips. Try local discovery or another model.")
+    return results
 
 
 def make_candidate(group: list[Segment], duration: float) -> dict:

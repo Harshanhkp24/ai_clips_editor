@@ -101,6 +101,8 @@ It communicates over stdio and exposes `probe_video`, `extract_audio`, `cut_clip
 
 Copy `.env.example` to `.env` for local development. Do not commit `.env`. Local desktop BYOK secrets should be stored in the OS keychain; environment variables are for development or managed server deployment only. Leave Firebase, S3, and Langfuse unset for local use.
 
+OpenRouter is optional for clip discovery. Set `OPENROUTER_MODEL=openrouter/free` and add your own `OPENROUTER_API_KEY` to `.env`; free inference still requires an OpenRouter account key and is rate-limited. Enable the OpenRouter checkbox in the transcript panel to send transcript text for cloud discovery. The source video and Faster Whisper transcription remain local. Without the key or with the checkbox off, clip suggestions use local heuristics.
+
 ## Development phases
 
 1. Run and verify media probing, audio extraction, and separate multi-clip exports.

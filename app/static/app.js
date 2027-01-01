@@ -3,8 +3,17 @@ const probeButton = document.querySelector('#probe-btn');
 const transcriptInput = document.querySelector('#transcript-input');
 const transcribeButton = document.querySelector('#transcribe-btn');
 const suggestButton = document.querySelector('#suggest-btn');
+const openRouterToggle = document.querySelector('#openrouter-enabled');
 const message = document.querySelector('#message');
 let media = null;
+
+fetch('/api/health').then(response => response.json()).then(status => {
+  openRouterToggle.disabled = !status.openrouter_configured;
+  openRouterToggle.checked = Boolean(status.openrouter_configured);
+  document.querySelector('#openrouter-status').textContent = status.openrouter_configured
+    ? `Model: ${status.openrouter_model}. Transcript text is sent for discovery.`
+    : 'Add OPENROUTER_API_KEY to local .env; transcript text is sent.';
+}).catch(() => {});
 
 function showMessage(text, success = false) {
   message.textContent = text;
@@ -68,13 +77,17 @@ suggestButton.addEventListener('click', async () => {
   if (!segments.length) return showMessage('Paste SRT or WebVTT content with timestamps (00:00:01,000 --> 00:00:04,000).');
   suggestButton.disabled = true; suggestButton.textContent = 'Finding moments…'; message.classList.add('hidden');
   try {
-    const result = await api('/api/candidates', { duration: media.duration, segments, target_seconds: Number(document.querySelector('#target').value) });
+    const result = await api('/api/candidates', { duration: media.duration, segments, target_seconds: Number(document.querySelector('#target').value), use_openrouter: openRouterToggle.checked });
     const list = document.querySelector('#clip-list'); list.replaceChildren();
     document.querySelector('#clip-count').textContent = `${result.candidates.length} found`;
     for (const clip of result.candidates) {
       const article = document.createElement('article'); article.className = 'clip';
       const time = document.createElement('div'); time.className = 'clip-time'; time.textContent = `${seconds(clip.start)} – ${seconds(clip.end)}`;
-      const body = document.createElement('div'); const text = document.createElement('p'); text.textContent = clip.text; body.append(text);
+      const body = document.createElement('div');
+      if (clip.title) { const title = document.createElement('h3'); title.textContent = clip.title; body.append(title); }
+      if (clip.hook) { const hook = document.createElement('p'); hook.className = 'clip-hook'; hook.textContent = clip.hook; body.append(hook); }
+      const text = document.createElement('p'); text.textContent = clip.text; body.append(text);
+      if (Number.isInteger(clip.score)) { const score = document.createElement('span'); score.className = 'clip-score'; score.textContent = `Score ${clip.score}/100`; body.append(score); }
       const action = document.createElement('button'); action.textContent = 'Export clip';
       const state = document.createElement('span'); state.className = 'export-state hidden';
       action.addEventListener('click', async () => {
