@@ -98,16 +98,6 @@ def _llm_available(settings: ClipSettings, llm_config: dict | None) -> bool:
         return False
     cfg = llm_config or {}
     provider = (cfg.get("llm_provider") or "openrouter").lower()
-    if provider == "groq":
-        from langchain_openai import ChatOpenAI
-        return ChatOpenAI(
-            model=model or GROQ_LLM_MODEL,
-            base_url="https://api.groq.com/openai/v1",
-            api_key=cfg.get("api_key") or GROQ_API_KEY,
-            temperature=0.1,
-            timeout=30,
-            max_retries=1,
-        )
     if provider == "ollama":
         return True
     if provider == "groq":
