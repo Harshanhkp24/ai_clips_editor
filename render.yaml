@@ -1,0 +1,22 @@
+# Render Free-Tier Blueprint for Clips AI API (live resume demo)
+# Note: Free tier has 512 MB RAM and ephemeral disk. Best for /docs, /api/health,
+# and LLM settings/test calls. Full 1-2 hr video processing runs in Local Mode / Desktop (.exe).
+services:
+  - type: web
+    name: clips-ai-api
+    runtime: docker
+    plan: free
+    dockerfilePath: ./services/api/Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/health
+    envVars:
+      - key: APP_MODE
+        value: managed
+      - key: CORS_ORIGINS
+        sync: false
+      - key: OPENROUTER_API_KEY
+        sync: false
+      - key: OPENROUTER_MODEL
+        value: openrouter/free
+      - key: LANGFUSE_ENABLED
+        value: "false"
