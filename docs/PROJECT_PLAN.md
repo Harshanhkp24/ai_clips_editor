@@ -59,9 +59,9 @@ This follows the high-level workflow of the [referenced build video](https://www
 
 ### Phase 5 — Deployment and operations
 
-- [ ] Add production environment template, Nginx config, screen start/stop/log scripts, and UFW/Certbot guide.
-- [ ] Document managed uploads as opt-in and apply upload size, retention, auth, and storage rules.
-- [ ] Keep the desktop local API private; only hosted web/API endpoints go behind Nginx.
+- [x] Add production environment template (`deploy/.env.production.example`), Nginx config (`deploy/nginx/clips.conf`), Dockerfiles + Compose (`deploy/docker-compose.yml`), `screen` start/stop/log script (`scripts/vm_start.sh`), and UFW/Certbot guide (`deploy/README.md`).
+- [x] Document managed uploads as opt-in with loopback-only internal ports (`8134`, `4321`).
+- [ ] Verify deployment on a clean Ubuntu VM with HTTPS and health checks.
 
 **Gate:** clean Ubuntu VM deployment follows documented commands with HTTPS and health checks.
 
