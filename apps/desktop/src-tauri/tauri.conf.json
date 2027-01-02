@@ -1,0 +1,30 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Clips AI",
+  "version": "0.1.0",
+  "identifier": "com.clipsai.desktop",
+  "build": {
+    "beforeDevCommand": "npm --prefix ../web run dev",
+    "devUrl": "http://127.0.0.1:4321",
+    "beforeBuildCommand": "npm --prefix ../web run build",
+    "frontendDist": "../web/out"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "Clips AI — Local Clip Studio",
+        "width": 1360,
+        "height": 860,
+        "minWidth": 960,
+        "minHeight": 640
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self' http://127.0.0.1:4321; connect-src 'self' http://127.0.0.1:8134 http://localhost:8134; media-src 'self' http://127.0.0.1:8134 http://localhost:8134 blob:; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'"
+    }
+  },
+  "bundle": {
+    "active": false,
+    "targets": "all"
+  }
+}

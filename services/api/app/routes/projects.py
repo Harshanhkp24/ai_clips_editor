@@ -409,6 +409,8 @@ async def render(clip_id: str, payload: RenderRequest):
     if not clip:
         raise HTTPException(404, "Clip not found.")
     project = db.get_project(clip["project_id"])
+    if not project:
+        raise HTTPException(404, "Project not found.")
     source = checked_video(project["source_path"])
     cfg = _runtime_llm_config()
     out_root = Path(cfg["output_dir"]).expanduser().resolve()
@@ -430,6 +432,8 @@ async def render(clip_id: str, payload: RenderRequest):
         raise HTTPException(422, str(exc)) from exc
     db.update_clip_render(clip_id, str(destination))
     updated = db.get_clip(clip_id)
+    if not updated:
+        raise HTTPException(404, "Clip not found.")
     return RenderResponse(
         clip=ClipRecord(**updated),
         download_url=f"/api/clips/{clip_id}/download",
@@ -446,10 +450,15 @@ async def edit_clip(clip_id: str, payload: ClipEditRequest):
     start = changes.get("start_time", clip["start_time"])
     end = changes.get("end_time", clip["end_time"])
     project = db.get_project(clip["project_id"])
+    if not project:
+        raise HTTPException(404, "Project not found.")
     if start >= end or end > project["duration"]:
         raise HTTPException(422, "Clip time range must be ordered and inside the source video.")
     db.update_clip(clip_id, changes)
-    return ClipRecord(**db.get_clip(clip_id))
+    updated = db.get_clip(clip_id)
+    if not updated:
+        raise HTTPException(404, "Clip not found.")
+    return ClipRecord(**updated)
 
 
 @router.get("/clips/stream/{clip_id}")

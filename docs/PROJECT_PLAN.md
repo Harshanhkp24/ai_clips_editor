@@ -51,9 +51,9 @@ This follows the high-level workflow of the [referenced build video](https://www
 
 ### Phase 4 — Tauri desktop shell
 
-- [ ] Add Tauri 2 config in `apps/desktop/` and point it at the web build.
-- [ ] Add native file picker, output-folder selection, OS keychain storage, and supervised local API/MCP startup.
-- [ ] Verify large source files are passed as paths and never copied to a hosted service in Local Mode.
+- [x] Add Tauri 2 config in `apps/desktop/` pointing at the web dev server (`http://127.0.0.1:4321`) and static bundle path.
+- [x] Add `tauri-plugin-dialog`, OS keychain storage (`keyring` crate commands: `set_api_key`, `has_api_key`, `delete_api_key`), and supervised local FastAPI startup/shutdown in `src-tauri/src/main.rs`.
+- [ ] Run `npm install` + `npm run dev` inside `apps/desktop/` and verify packaged desktop build end-to-end with static export.
 
 **Gate:** packaged desktop app can select, process, preview, and export a local video offline except for optional model/API downloads.
 
