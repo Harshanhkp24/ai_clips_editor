@@ -6,7 +6,7 @@ import { Sidebar } from "../components/Sidebar";
 const API = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://127.0.0.1:8134";
 
 type AppSettings = {
-  llm_provider: "openrouter" | "openai" | "anthropic" | "gemini" | "ollama";
+  llm_provider: "openrouter" | "groq" | "openai" | "anthropic" | "gemini" | "ollama";
   llm_model: string;
   has_api_key: boolean;
   ollama_base_url: string;
@@ -20,6 +20,7 @@ type AppSettings = {
 
 const defaultModels: Record<AppSettings["llm_provider"], string> = {
   openrouter: "openrouter/free",
+  groq: "llama-3.3-70b-versatile",
   openai: "gpt-4o-mini",
   anthropic: "claude-3-5-sonnet-latest",
   gemini: "gemini-2.0-flash",
@@ -117,6 +118,7 @@ export default function SettingsPage() {
                 setForm({ ...form, llm_provider: p, llm_model: defaultModels[p] });
               }}>
                 <option value="openrouter">OpenRouter (Free)</option>
+                <option value="groq">Groq (Fast Free)</option>
                 <option value="openai">OpenAI</option>
                 <option value="anthropic">Anthropic</option>
                 <option value="gemini">Google Gemini</option>

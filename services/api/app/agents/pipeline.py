@@ -8,7 +8,7 @@ from typing import TypeVar, TypedDict
 from langgraph.graph import END, START, StateGraph
 from pydantic import BaseModel, Field, ValidationError
 
-from services.api.app.core.config import OPENROUTER_API_KEY, OPENROUTER_MODEL
+from services.api.app.core.config import GROQ_API_KEY, GROQ_LLM_MODEL, OPENROUTER_API_KEY, OPENROUTER_MODEL
 from services.api.app.core.schemas import ClipSettings, ScoreBreakdown, TranscriptSegment, TranscriptWord
 
 TModel = TypeVar("TModel", bound=BaseModel)
@@ -66,6 +66,16 @@ def build_llm(llm_config: dict | None = None):
     model = cfg.get("llm_model") or OPENROUTER_MODEL
     ollama_url = cfg.get("ollama_base_url") or "http://127.0.0.1:11434/v1"
 
+    if provider == "groq":
+        from langchain_openai import ChatOpenAI
+        return ChatOpenAI(
+            model=model or GROQ_LLM_MODEL,
+            base_url="https://api.groq.com/openai/v1",
+            api_key=cfg.get("api_key") or GROQ_API_KEY,
+            temperature=0.1,
+            timeout=30,
+            max_retries=1,
+        )
     if provider == "ollama":
         from langchain_openai import ChatOpenAI
         return ChatOpenAI(model=model or "qwen2.5:7b", base_url=ollama_url, api_key="ollama", temperature=0.1, timeout=90, max_retries=1)
@@ -88,8 +98,20 @@ def _llm_available(settings: ClipSettings, llm_config: dict | None) -> bool:
         return False
     cfg = llm_config or {}
     provider = (cfg.get("llm_provider") or "openrouter").lower()
+    if provider == "groq":
+        from langchain_openai import ChatOpenAI
+        return ChatOpenAI(
+            model=model or GROQ_LLM_MODEL,
+            base_url="https://api.groq.com/openai/v1",
+            api_key=cfg.get("api_key") or GROQ_API_KEY,
+            temperature=0.1,
+            timeout=30,
+            max_retries=1,
+        )
     if provider == "ollama":
         return True
+    if provider == "groq":
+        return bool(cfg.get("api_key") or GROQ_API_KEY)
     return bool(cfg.get("api_key") or OPENROUTER_API_KEY)
 
 

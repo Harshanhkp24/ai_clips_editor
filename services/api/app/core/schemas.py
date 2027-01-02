@@ -7,7 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 AspectRatio = Literal["9:16", "16:9"]
 RenderQuality = Literal["preview", "final"]
 WhisperModelName = Literal["tiny", "base", "small", "medium", "large-v3"]
-LLMProvider = Literal["openrouter", "openai", "anthropic", "gemini", "ollama"]
+LLMProvider = Literal["openrouter", "groq", "openai", "anthropic", "gemini", "ollama"]
 
 
 class ClipSettings(BaseModel):

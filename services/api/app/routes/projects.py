@@ -20,6 +20,7 @@ from services.api.app.core.config import (
     FFMPEG_PATH,
     FFPROBE_PATH,
     GROQ_API_KEY,
+    GROQ_LLM_MODEL,
     GROQ_WHISPER_MODEL,
     LANGFUSE_ENABLED,
     MODEL_CACHE_DIR,
@@ -83,9 +84,14 @@ def _load_whisper_model(model_name: str):
 
 def _runtime_llm_config() -> dict:
     stored = db.get_app_settings()
-    provider = stored.get("llm_provider") or "openrouter"
-    model = stored.get("llm_model") or (OPENROUTER_MODEL if provider == "openrouter" else "")
-    api_key = stored.get("api_key") or (OPENROUTER_API_KEY if provider == "openrouter" else "")
+    default_provider = "groq" if (APP_MODE == "managed" and GROQ_API_KEY) else "openrouter"
+    provider = stored.get("llm_provider") or default_provider
+    if provider == "groq":
+        model = stored.get("llm_model") or GROQ_LLM_MODEL
+        api_key = stored.get("api_key") or GROQ_API_KEY
+    else:
+        model = stored.get("llm_model") or (OPENROUTER_MODEL if provider == "openrouter" else "")
+        api_key = stored.get("api_key") or (OPENROUTER_API_KEY if provider == "openrouter" else "")
     return {
         "llm_provider": provider,
         "llm_model": model,
