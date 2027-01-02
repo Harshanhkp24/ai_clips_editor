@@ -1,0 +1,101 @@
+[
+  {
+    "id": "python-gil",
+    "topic": "Python GIL & Multithreading",
+    "duration": 52.0,
+    "min_duration": 15.0,
+    "max_duration": 45.0,
+    "ideal_range": [8.0, 40.0],
+    "expected_terms": ["python", "gil", "threads", "multiprocessing", "dosto"],
+    "forbidden_translations": ["friends today we will understand"],
+    "segments": [
+      {"start": 0.0, "end": 8.0, "text": "Chalo pichle lecture ke baad ab audio check karte hain, mic testing one two three."},
+      {"start": 8.0, "end": 18.0, "text": "Dosto, interview mein sabse zyada pucha jata hai ki python mein gill kyu threads ko slow kar deta hai."},
+      {"start": 18.0, "end": 30.0, "text": "CPython mein Global Interpreter Lock hota hai, matlab ek time par sirf ek hi thread bytecode chalata hai."},
+      {"start": 30.0, "end": 40.0, "text": "Isliye CPU-heavy kaam ke liye multiprocessing use karo, aur network I/O ke liye threads ya asyncio."},
+      {"start": 40.0, "end": 52.0, "text": "Ab chalo paanch minute ka break lete hain aur chai peete hain."}
+    ]
+  },
+  {
+    "id": "sql-indexing",
+    "topic": "Database B-Tree Indexing",
+    "duration": 50.0,
+    "min_duration": 15.0,
+    "max_duration": 45.0,
+    "ideal_range": [0.0, 38.0],
+    "expected_terms": ["sql", "index", "b-tree", "table", "query"],
+    "forbidden_translations": [],
+    "segments": [
+      {"start": 0.0, "end": 10.0, "text": "Agar aapki sequel query 10 million rows pe slow chal rahi hai, toh bina index ke full table scan ho raha hai."},
+      {"start": 10.0, "end": 24.0, "text": "Index bilkul book ke index jaisa hota hai — B-tree structure seedha right page par jump karwata hai."},
+      {"start": 24.0, "end": 38.0, "text": "Bas har column pe index mat lagao, warna INSERT aur UPDATE operations slow ho jayenge."},
+      {"start": 38.0, "end": 50.0, "text": "Screen share dikh rahi hai kya sabko? Comment mein yes likho."}
+    ]
+  },
+  {
+    "id": "binary-search-bug",
+    "topic": "Binary Search Overflow Bug",
+    "duration": 48.0,
+    "min_duration": 15.0,
+    "max_duration": 45.0,
+    "ideal_range": [7.0, 41.0],
+    "expected_terms": ["binary search", "overflow", "mid", "coding"],
+    "forbidden_translations": [],
+    "segments": [
+      {"start": 0.0, "end": 7.0, "text": "Okay toh attendance sheet baad mein bhar dena sab log."},
+      {"start": 7.0, "end": 18.0, "text": "90% log binary search mein ek classic galti karte hain: mid equals low plus high divided by 2."},
+      {"start": 18.0, "end": 30.0, "text": "Java ya C++ mein agar low aur high bade hain, toh low plus high integer overflow kar sakta hai!"},
+      {"start": 30.0, "end": 41.0, "text": "Hamesha mid equals low plus bracket high minus low divided by 2 likho — coding interview mein yeh zaroor check hota hai."},
+      {"start": 41.0, "end": 48.0, "text": "Chalo ab next problem open karte hain."}
+    ]
+  },
+  {
+    "id": "react-useeffect",
+    "topic": "React useEffect Infinite Loop",
+    "duration": 50.0,
+    "min_duration": 15.0,
+    "max_duration": 45.0,
+    "ideal_range": [6.0, 40.0],
+    "expected_terms": ["react", "useeffect", "dependency", "infinite loop"],
+    "forbidden_translations": [],
+    "segments": [
+      {"start": 0.0, "end": 6.0, "text": "Ek second rukna, mera VS Code hang ho raha hai."},
+      {"start": 6.0, "end": 18.0, "text": "React mein use effect ke andar setState call karne se app infinite loop mein kyu phans jati hai?"},
+      {"start": 18.0, "end": 30.0, "text": "Jab aap dependency array bhool jate ho, toh har render pe effect chalta hai aur phir se re-render trigger karta hai."},
+      {"start": 30.0, "end": 40.0, "text": "Agar sirf mount par chalana hai toh empty dependency array [] do, aur cleanup return karna mat bhoolo."},
+      {"start": 40.0, "end": 50.0, "text": "Kal hum Redux Toolkit cover karenge."}
+    ]
+  },
+  {
+    "id": "os-deadlock",
+    "topic": "Operating Systems Deadlock",
+    "duration": 54.0,
+    "min_duration": 15.0,
+    "max_duration": 45.0,
+    "ideal_range": [0.0, 42.0],
+    "expected_terms": ["deadlock", "mutual exclusion", "circular wait", "exam"],
+    "forbidden_translations": [],
+    "segments": [
+      {"start": 0.0, "end": 12.0, "text": "GATE exam mein deadlock ki chaar Coffman conditions hamesha puchi jati hain — isko aasan bhasha mein samjho."},
+      {"start": 12.0, "end": 27.0, "text": "Pehli mutual exclusion, doosri hold and wait, teesri no preemption, aur chauthi circular wait."},
+      {"start": 27.0, "end": 42.0, "text": "Agar in chaaron mein se ek bhi condition tod do, toh system mein deadlock kabhi nahi ho sakta."},
+      {"start": 42.0, "end": 54.0, "text": "PDF notes Telegram group par mil jayenge."}
+    ]
+  },
+  {
+    "id": "devanagari-backprop",
+    "topic": "Backpropagation Intuition (Mixed Devanagari + English)",
+    "duration": 48.0,
+    "min_duration": 15.0,
+    "max_duration": 45.0,
+    "ideal_range": [0.0, 38.0],
+    "expected_terms": ["backpropagation", "chain rule", "gradient", "loss"],
+    "forbidden_translations": [],
+    "segments": [
+      {"start": 0.0, "end": 12.0, "text": "Neural network में backpropagation कोई जादू नहीं है, यह बस calculus का chain rule है।"},
+      {"start": 12.0, "end": 26.0, "text": "Forward pass में model prediction देता है, और loss function बताता है कि error कितना बड़ा है।"},
+      {"start": 26.0, "end": 38.0, "text": "Backprop उल्टी दिशा में gradient निकालता है ताकि हर weight को सही direction में update किया जा सके।"},
+      {"start": 38.0, "end": 48.0, "text": "अगले video में हम PyTorch code लिखेंगे।"}
+    ]
+  }
+]

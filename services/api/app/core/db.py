@@ -71,6 +71,22 @@ def initialize() -> None:
                 created_at TEXT NOT NULL
             );
             CREATE INDEX IF NOT EXISTS project_logs_project_id_idx ON project_logs(project_id, id);
+            CREATE TABLE IF NOT EXISTS transcript_cache (
+                cache_key TEXT PRIMARY KEY,
+                language TEXT NOT NULL,
+                transcript_json TEXT NOT NULL,
+                created_at TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS pipeline_cache (
+                cache_key TEXT PRIMARY KEY,
+                result_json TEXT NOT NULL,
+                created_at TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS app_settings (
+                key TEXT PRIMARY KEY,
+                value TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            );
             """
         )
 
@@ -157,7 +173,7 @@ def update_clip_render(clip_id: str, rendered_path: str) -> None:
 
 
 def update_clip(clip_id: str, fields: dict) -> None:
-    allowed = {"start_time", "end_time", "title", "status"}
+    allowed = {"start_time", "end_time", "title", "captions_srt", "status"}
     updates = {key: value for key, value in fields.items() if key in allowed}
     if not updates:
         return
@@ -169,3 +185,82 @@ def update_clip(clip_id: str, fields: dict) -> None:
 def set_transcript(project_id: str, transcript: list[dict]) -> None:
     with connection() as conn:
         conn.execute("UPDATE projects SET transcript_json=?,updated_at=? WHERE id=?", (json.dumps(transcript, ensure_ascii=False), now_iso(), project_id))
+
+
+def _ensure_extra_tables(conn: sqlite3.Connection) -> None:
+    conn.executescript(
+        """
+        CREATE TABLE IF NOT EXISTS transcript_cache (
+            cache_key TEXT PRIMARY KEY,
+            language TEXT NOT NULL,
+            transcript_json TEXT NOT NULL,
+            created_at TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS pipeline_cache (
+            cache_key TEXT PRIMARY KEY,
+            result_json TEXT NOT NULL,
+            created_at TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS app_settings (
+            key TEXT PRIMARY KEY,
+            value TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        );
+        """
+    )
+
+
+def get_cached_transcript(cache_key: str) -> tuple[str, list[dict]] | None:
+    with connection() as conn:
+        _ensure_extra_tables(conn)
+        row = conn.execute("SELECT language, transcript_json FROM transcript_cache WHERE cache_key=?", (cache_key,)).fetchone()
+    if not row:
+        return None
+    return row["language"], json.loads(row["transcript_json"])
+
+
+def set_cached_transcript(cache_key: str, language: str, transcript: list[dict]) -> None:
+    with connection() as conn:
+        _ensure_extra_tables(conn)
+        conn.execute(
+            "INSERT OR REPLACE INTO transcript_cache(cache_key, language, transcript_json, created_at) VALUES(?,?,?,?)",
+            (cache_key, language, json.dumps(transcript, ensure_ascii=False), now_iso()),
+        )
+
+
+def get_cached_pipeline(cache_key: str) -> dict | None:
+    with connection() as conn:
+        _ensure_extra_tables(conn)
+        row = conn.execute("SELECT result_json FROM pipeline_cache WHERE cache_key=?", (cache_key,)).fetchone()
+    if not row:
+        return None
+    return json.loads(row["result_json"])
+
+
+def set_cached_pipeline(cache_key: str, result: dict) -> None:
+    with connection() as conn:
+        _ensure_extra_tables(conn)
+        conn.execute(
+            "INSERT OR REPLACE INTO pipeline_cache(cache_key, result_json, created_at) VALUES(?,?,?)",
+            (cache_key, json.dumps(result, ensure_ascii=False), now_iso()),
+        )
+
+
+def get_app_settings() -> dict[str, str]:
+    with connection() as conn:
+        _ensure_extra_tables(conn)
+        rows = conn.execute("SELECT key, value FROM app_settings").fetchall()
+    return {row["key"]: row["value"] for row in rows}
+
+
+def set_app_settings(values: dict[str, str]) -> None:
+    if not values:
+        return
+    ts = now_iso()
+    with connection() as conn:
+        _ensure_extra_tables(conn)
+        for key, value in values.items():
+            conn.execute(
+                "INSERT OR REPLACE INTO app_settings(key, value, updated_at) VALUES(?,?,?)",
+                (key, value, ts),
+            )

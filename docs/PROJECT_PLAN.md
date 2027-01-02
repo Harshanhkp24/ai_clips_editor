@@ -30,22 +30,22 @@ This follows the high-level workflow of the [referenced build video](https://www
 
 ### Phase 2 — FastAPI + LangGraph processing API
 
-- [ ] Move the prototype route code into `services/api/app/` without breaking the root quickstart.
-- [ ] Add SQLite project, clip, transcript, job, and progress-log records.
-- [ ] Implement the typed graph: transcript normalization/QC, chunked clip discovery, scoring, and caption formatting.
-- [ ] Validate all model times against transcript evidence and video duration; retry invalid structured outputs and retain deterministic fallback.
-- [ ] Add import, process, list/detail, render, and byte-range stream endpoints.
-- [ ] Keep Langfuse disabled without credentials and redact transcript/media data by default.
+- [x] Move the prototype route code into `services/api/app/` without breaking the root quickstart.
+- [x] Add SQLite project, clip, transcript, cache, settings, and progress-log records.
+- [x] Implement the typed graph: Hinglish Transcript QC (with Custom Glossary), windowed combined Discovery & Scoring, and caption formatting.
+- [x] Validate all model times against transcript segment indices and video duration; retry invalid structured JSON and retain deterministic fallback.
+- [x] Add import, process, list/detail, settings, native file-picker, render (`preview`/`final`), caption edit, and HTTP Range byte-stream endpoints.
+- [ ] Keep Langfuse disabled without credentials and redact transcript/media data by default (config flag wired; runtime callbacks pending).
 
 **Gate:** a local project can be imported, processed, reviewed through API responses, rendered as separate files, and resumed after API restart.
 
 ### Phase 3 — Next.js web UI
 
-- [ ] Create `apps/web/` with App Router, TypeScript, and Tailwind.
-- [ ] Build dashboard, import/configure, processing logs, project/clip workspace, library, and settings pages.
-- [ ] Add polling or event streaming, editable clip ranges, playable previews, scores, and export links.
-- [ ] Use reloadable `/projects/[projectId]?clip=[clipId]` links.
-- [ ] Keep local API calls loopback-only and disclose when transcript text goes to OpenRouter.
+- [x] Create `apps/web/` with Next.js 15 App Router and TypeScript.
+- [x] Build Clip Studio (`/`), Pipeline Logs (`/#logs`), Library (`/library`), and Settings (`/settings`) pages.
+- [x] Add polling, editable clip ranges & `.srt` captions (with Save & Re-burn), inline `9:16`/`16:9` video preview player, scores/reasons, and export links.
+- [x] Use reloadable `/?project=[projectId]&clip=[clipId]` links.
+- [x] Keep local API calls loopback-only and disclose when transcript text goes to an external LLM provider.
 
 **Gate:** the full local workflow works from the UI without pasting SRT by hand.
 
@@ -67,7 +67,7 @@ This follows the high-level workflow of the [referenced build video](https://www
 
 ### Phase 6 — Learning and final verification
 
-- [ ] Write `LEARNING_GUIDE.md` against actual source files, including the interview questions and trade-offs requested in the product brief.
+- [x] Write `LEARNING_GUIDE.md` against actual source files, including the interview questions, iteration log, and trade-offs.
 - [ ] Run Python checks, frontend TypeScript/build checks, and the end-to-end media flow on a 2–3 minute user sample.
 - [ ] Update README, screenshots, and resume bullets to state only verified capabilities.
 

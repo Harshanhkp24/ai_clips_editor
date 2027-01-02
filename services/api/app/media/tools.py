@@ -54,7 +54,28 @@ def extract_audio(path: Path, output: Path) -> Path:
     return output
 
 
-def cut_clip(path: Path, output: Path, start: float, end: float, aspect_ratio: str) -> Path:
+def file_fingerprint(path: Path) -> str:
+    """Fast deterministic fingerprint using size + head/tail chunks (safe for multi-GB videos)."""
+    import hashlib
+    size = path.stat().st_size
+    chunk = 4 * 1024 * 1024
+    digest = hashlib.sha256()
+    digest.update(str(size).encode("utf-8"))
+    with path.open("rb") as handle:
+        digest.update(handle.read(chunk))
+        if size > chunk:
+            handle.seek(max(0, size - chunk))
+            digest.update(handle.read(chunk))
+    return digest.hexdigest()[:24]
+
+
+def _encode_args(quality: str) -> list[str]:
+    if quality == "preview":
+        return ["-c:v", "libx264", "-preset", "ultrafast", "-crf", "28"]
+    return ["-c:v", "libx264", "-preset", "medium", "-crf", "20"]
+
+
+def cut_clip(path: Path, output: Path, start: float, end: float, aspect_ratio: str, quality: str = "preview") -> Path:
     if start < 0 or end <= start:
         raise ValueError("Clip end must be greater than a non-negative start.")
     output.parent.mkdir(parents=True, exist_ok=True)
@@ -64,13 +85,13 @@ def cut_clip(path: Path, output: Path, start: float, end: float, aspect_ratio: s
         args += ["-vf", "scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920"]
     elif aspect_ratio != "16:9":
         raise ValueError("aspect_ratio must be 9:16 or 16:9")
-    args += ["-c:v", "libx264", "-preset", "fast", "-crf", "20", "-c:a", "aac", "-movflags", "+faststart", str(output)]
+    args += [*_encode_args(quality), "-c:a", "aac", "-movflags", "+faststart", str(output)]
     _run(args)
     return output
 
 
-def burn_captions(video: Path, srt: Path, output: Path) -> Path:
+def burn_captions(video: Path, srt: Path, output: Path, quality: str = "preview") -> Path:
     output.parent.mkdir(parents=True, exist_ok=True)
     escaped = str(srt.resolve()).replace("\\", "/").replace(":", r"\:").replace("'", r"\'")
-    _run([FFMPEG_PATH, "-nostdin", "-hide_banner", "-loglevel", "error", "-y", "-i", str(video), "-vf", f"subtitles='{escaped}':force_style='FontName=Arial,FontSize=18,Outline=2,Shadow=0,Alignment=2,MarginV=100'", "-c:v", "libx264", "-preset", "fast", "-crf", "20", "-c:a", "copy", "-movflags", "+faststart", str(output)])
+    _run([FFMPEG_PATH, "-nostdin", "-hide_banner", "-loglevel", "error", "-y", "-i", str(video), "-vf", f"subtitles='{escaped}':force_style='FontName=Arial,FontSize=18,Outline=2,Shadow=0,Alignment=2,MarginV=100'", *_encode_args(quality), "-c:a", "copy", "-movflags", "+faststart", str(output)])
     return output

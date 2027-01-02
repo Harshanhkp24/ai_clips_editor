@@ -5,7 +5,9 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 AspectRatio = Literal["9:16", "16:9"]
+RenderQuality = Literal["preview", "final"]
 WhisperModelName = Literal["tiny", "base", "small", "medium", "large-v3"]
+LLMProvider = Literal["openrouter", "openai", "anthropic", "gemini", "ollama"]
 
 
 class ClipSettings(BaseModel):
@@ -16,6 +18,7 @@ class ClipSettings(BaseModel):
     focus_tags: list[str] = Field(default_factory=list, max_length=12)
     whisper_model: WhisperModelName = "small"
     use_openrouter: bool = False
+    custom_glossary: str = Field(default="", max_length=1000)
 
     @model_validator(mode="after")
     def validate_duration_range(self):
@@ -86,6 +89,7 @@ class ScoreBreakdown(BaseModel):
     self_containment: int = Field(ge=0, le=100)
     pacing: int = Field(ge=0, le=100)
     total: int = Field(ge=0, le=100)
+    reason: str = ""
 
 
 class ClipRecord(BaseModel):
@@ -132,12 +136,14 @@ class ProjectListResponse(BaseModel):
 
 class RenderRequest(BaseModel):
     aspect_ratio: AspectRatio = "9:16"
+    quality: RenderQuality = "preview"
 
 
 class ClipEditRequest(BaseModel):
     start_time: float | None = Field(default=None, ge=0)
     end_time: float | None = Field(default=None, gt=0)
     title: str | None = Field(default=None, min_length=1, max_length=120)
+    captions_srt: str | None = Field(default=None, max_length=50000)
     status: Literal["suggested", "approved"] | None = None
 
     @model_validator(mode="after")
@@ -150,6 +156,48 @@ class ClipEditRequest(BaseModel):
 class RenderResponse(BaseModel):
     clip: ClipRecord
     download_url: str
+    stream_url: str = ""
+
+
+class AppSettings(BaseModel):
+    llm_provider: LLMProvider = "openrouter"
+    llm_model: str = "openrouter/free"
+    has_api_key: bool = False
+    ollama_base_url: str = "http://127.0.0.1:11434/v1"
+    default_whisper_model: WhisperModelName = "small"
+    custom_glossary: str = ""
+    ffmpeg_path: str = "ffmpeg"
+    ffprobe_path: str = "ffprobe"
+    output_dir: str = ""
+    langfuse_enabled: bool = False
+
+
+class AppSettingsUpdate(BaseModel):
+    llm_provider: LLMProvider | None = None
+    llm_model: str | None = None
+    api_key: str | None = None
+    ollama_base_url: str | None = None
+    default_whisper_model: WhisperModelName | None = None
+    custom_glossary: str | None = None
+    ffmpeg_path: str | None = None
+    ffprobe_path: str | None = None
+    output_dir: str | None = None
+    langfuse_enabled: bool | None = None
+
+
+class LLMTestRequest(BaseModel):
+    llm_provider: LLMProvider | None = None
+    llm_model: str | None = None
+    api_key: str | None = None
+    ollama_base_url: str | None = None
+
+
+class LLMTestResponse(BaseModel):
+    ok: bool
+    provider: str
+    model: str
+    latency_ms: int = 0
+    message: str
 
 
 class HealthResponse(BaseModel):
@@ -158,4 +206,5 @@ class HealthResponse(BaseModel):
     ffprobe: bool
     llm_ready: bool
     llm_provider: str
+    llm_model: str = "openrouter/free"
     langfuse_enabled: bool
