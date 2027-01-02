@@ -10,7 +10,7 @@ import uuid
 from functools import lru_cache
 from pathlib import Path
 
-from fastapi import APIRouter, BackgroundTasks, HTTPException, Request
+from fastapi import APIRouter, BackgroundTasks, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, StreamingResponse
 
 from services.api.app.agents.pipeline import build_llm, run_pipeline
@@ -57,6 +57,8 @@ from services.api.app.media.tools import (
 router = APIRouter(prefix="/api")
 
 GAP_WARNING_SECONDS = 2.5
+MAX_UPLOAD_BYTES = 25 * 1024 * 1024  # 25 MB limit for Render Free demo uploads
+VIDEO_EXTENSIONS = {".mp4", ".mov", ".mkv", ".webm", ".m4v", ".avi"}
 
 
 def _detect_whisper_device() -> tuple[str, str]:
@@ -256,6 +258,65 @@ async def pick_video():
     except Exception as exc:
         raise HTTPException(501, f"Native file picker is unavailable on this environment ({type(exc).__name__}). Paste the local path instead.") from exc
     return {"path": selected, "cancelled": not bool(selected)}
+
+
+@router.post("/projects/upload", response_model=ProjectImportResponse, status_code=201)
+async def upload_project(file: UploadFile = File(...), settings_json: str = Form(default="{}")):
+    """Upload a small demo clip (<= 25 MB) when running on a headless cloud server (no S3 needed)."""
+    filename = Path(file.filename or "demo.mp4").name
+    suffix = Path(filename).suffix.lower()
+    if suffix not in VIDEO_EXTENSIONS:
+        raise HTTPException(415, "Supported video types: MP4, MOV, MKV, WebM, M4V, AVI.")
+    try:
+        parsed_settings = ClipSettings.model_validate(json.loads(settings_json or "{}"))
+    except Exception:
+        parsed_settings = ClipSettings()
+
+    upload_dir = WORK_DIR / "uploads"
+    upload_dir.mkdir(parents=True, exist_ok=True)
+    destination = upload_dir / f"{uuid.uuid4()}{suffix}"
+    written = 0
+    try:
+        with destination.open("wb") as out:
+            while chunk := await file.read(1024 * 1024):
+                written += len(chunk)
+                if written > MAX_UPLOAD_BYTES:
+                    raise HTTPException(413, "Demo upload limit is 25 MB. Use Local Mode / Desktop app for large videos.")
+                out.write(chunk)
+        metadata = probe_video(destination)
+    except HTTPException:
+        destination.unlink(missing_ok=True)
+        raise
+    except RuntimeError as exc:
+        destination.unlink(missing_ok=True)
+        raise HTTPException(422, str(exc)) from exc
+    finally:
+        await file.close()
+
+    if metadata["duration"] <= 0:
+        destination.unlink(missing_ok=True)
+        raise HTTPException(422, "Video duration could not be read.")
+    if not metadata["audio_codec"]:
+        destination.unlink(missing_ok=True)
+        raise HTTPException(422, "The video has no audio track to transcribe.")
+
+    timestamp = db.now_iso()
+    row = {
+        "id": str(uuid.uuid4()),
+        "name": Path(filename).stem,
+        "source_path": str(destination),
+        **metadata,
+        "status": "imported",
+        "settings": parsed_settings.model_dump(),
+        "created_at": timestamp,
+        "updated_at": timestamp,
+    }
+    db.insert_project(row)
+    db.add_log(row["id"], "probe", "completed", f"Uploaded demo clip {filename} ({written / (1024 * 1024):.1f} MB); duration {metadata['duration']:.1f}s.")
+    return ProjectImportResponse(
+        project=ProjectSummary(**row),
+        message=f"Uploaded {filename} ({written / (1024 * 1024):.1f} MB). Tip: select Tiny model on free cloud hosting.",
+    )
 
 
 @router.post("/projects", response_model=ProjectImportResponse, status_code=201)

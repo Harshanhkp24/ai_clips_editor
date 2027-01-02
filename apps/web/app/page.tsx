@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, Suspense, useCallback, useEffect, useState } from "react";
+import { ChangeEvent, FormEvent, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Sidebar } from "./components/Sidebar";
 
@@ -37,6 +37,7 @@ function StudioInner() {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const [renderBust, setRenderBust] = useState<Record<string, number>>({});
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const refresh = useCallback(async (selectedId?: string) => {
     const result = await request<{ projects: Project[] }>("/api/projects");
@@ -69,13 +70,50 @@ function StudioInner() {
     setBusy(true);
     setNotice("");
     try {
-      const result = await request<{ path: string; cancelled: boolean }>("/api/system/pick-video", { method: "POST" });
+      const response = await fetch(`${API}/api/system/pick-video`, { method: "POST" });
+      if (response.status === 501) {
+        // Hosted / headless server (e.g., Render): fall back to standard browser file upload.
+        fileInputRef.current?.click();
+        return;
+      }
+      if (!response.ok) {
+        const body = await response.json().catch(() => ({}));
+        throw new Error(body.detail ?? `API returned ${response.status}`);
+      }
+      const result = (await response.json()) as { path: string; cancelled: boolean };
       if (!result.cancelled && result.path) {
         setPath(result.path);
         setNotice("File selected. Click \"Inspect video →\" to probe metadata.");
       }
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "Could not open file picker.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleFileUpload(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    if (file.size > 25 * 1024 * 1024) {
+      setNotice("Demo upload limit is 25 MB on free cloud hosting. Use Local Mode / Desktop app for larger videos.");
+      return;
+    }
+    setBusy(true);
+    setNotice(`Uploading ${file.name} (${(file.size / (1024 * 1024)).toFixed(1)} MB)…`);
+    try {
+      const formData = new FormData();
+      formData.append("file", file);
+      formData.append("settings_json", JSON.stringify(settings));
+      const response = await fetch(`${API}/api/projects/upload`, { method: "POST", body: formData });
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(body.detail ?? `Upload failed (${response.status})`);
+      setNotice(body.message);
+      router.replace(`/?project=${body.project.id}`, { scroll: false });
+      await refresh(body.project.id);
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "Upload failed.");
     } finally {
       setBusy(false);
     }
@@ -149,6 +187,13 @@ function StudioInner() {
               <form onSubmit={importVideo}>
                 <label htmlFor="source">VIDEO FILE PATH</label>
                 <div className="input-row">
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept="video/mp4,video/quicktime,video/x-matroska,video/webm,video/x-msvideo,.m4v"
+                    style={{ display: "none" }}
+                    onChange={handleFileUpload}
+                  />
                   <button type="button" className="outline" style={{ width: "auto", height: 41, whiteSpace: "nowrap" }} disabled={busy} onClick={browseFile}>Browse file…</button>
                   <input id="source" value={path} onChange={(event) => setPath(event.target.value)} placeholder="C:\Users\You\Videos\lecture.mp4" required />
                   <button disabled={busy}>{busy ? "Working…" : "Inspect video →"}</button>
