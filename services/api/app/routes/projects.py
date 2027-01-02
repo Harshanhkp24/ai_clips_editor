@@ -16,8 +16,11 @@ from fastapi.responses import FileResponse, StreamingResponse
 from services.api.app.agents.pipeline import build_llm, run_pipeline
 from services.api.app.core import db
 from services.api.app.core.config import (
+    APP_MODE,
     FFMPEG_PATH,
     FFPROBE_PATH,
+    GROQ_API_KEY,
+    GROQ_WHISPER_MODEL,
     LANGFUSE_ENABLED,
     MODEL_CACHE_DIR,
     OPENROUTER_API_KEY,
@@ -365,6 +368,42 @@ async def stream_project_source(project_id: str, request: Request):
     return _stream_file_range(path, request)
 
 
+def _transcribe_with_groq(audio_path: Path) -> tuple[str, list[dict]]:
+    """Lightweight cloud ASR via Groq Whisper API (0 MB model RAM on Render Free)."""
+    from openai import OpenAI
+
+    client = OpenAI(api_key=GROQ_API_KEY, base_url="https://api.groq.com/openai/v1", timeout=120.0)
+    with audio_path.open("rb") as audio_file:
+        result = client.audio.transcriptions.create(
+            model=GROQ_WHISPER_MODEL,
+            file=audio_file,
+            response_format="verbose_json",
+            timestamp_granularities=["word", "segment"],
+        )
+    data = result.model_dump() if hasattr(result, "model_dump") else dict(result)
+    language = str(data.get("language") or "en")
+    all_words = data.get("words") or []
+    raw_segments: list[dict] = []
+    for seg in data.get("segments") or []:
+        s_start = float(seg.get("start", 0.0))
+        s_end = float(seg.get("end", 0.0))
+        text = str(seg.get("text", "")).strip()
+        if not text or s_end <= s_start:
+            continue
+        seg_words = [
+            {
+                "start": float(w["start"]),
+                "end": float(w["end"]),
+                "word": str(w.get("word", "")),
+                "probability": None,
+            }
+            for w in all_words
+            if float(w.get("end", 0.0)) > s_start and float(w.get("start", 0.0)) < s_end
+        ]
+        raw_segments.append({"start": s_start, "end": s_end, "text": text, "words": seg_words})
+    return language, raw_segments
+
+
 async def _process(project_id: str, settings: ClipSettings):
     row = db.get_project(project_id)
     if not row:
@@ -386,29 +425,37 @@ async def _process(project_id: str, settings: ClipSettings):
             await asyncio.to_thread(extract_audio, source_path, audio)
             db.add_log(project_id, "audio", "completed", "Audio extraction finished.")
 
-            device, compute_type = _detect_whisper_device()
-            db.add_log(project_id, "transcription", "running", f"Loading Faster Whisper {settings.whisper_model} ({device}/{compute_type}, cached in memory).")
-            model = await asyncio.to_thread(_load_whisper_model, settings.whisper_model)
-            segments_iter, info = await asyncio.to_thread(
-                lambda: model.transcribe(
-                    str(audio),
-                    word_timestamps=True,
-                    vad_filter=False,
-                    no_speech_threshold=0.6,
-                    condition_on_previous_text=False,
-                    beam_size=5,
+            if GROQ_API_KEY and APP_MODE == "managed":
+                db.add_log(project_id, "transcription", "running", f"Transcribing via Groq cloud Whisper ({GROQ_WHISPER_MODEL}, low-RAM Managed Mode).")
+                detected_lang, raw_segments = await asyncio.to_thread(_transcribe_with_groq, audio)
+                db.set_cached_transcript(tr_cache_key, detected_lang, raw_segments)
+                db.add_log(project_id, "transcription", "completed", f"Transcribed {len(raw_segments)} segments via Groq; detected {detected_lang}.")
+            elif APP_MODE == "managed" and not GROQ_API_KEY:
+                raise RuntimeError("GROQ_API_KEY is not set. Add a free Groq API key on Render to transcribe without exceeding the 512 MB RAM limit.")
+            else:
+                device, compute_type = _detect_whisper_device()
+                db.add_log(project_id, "transcription", "running", f"Loading Faster Whisper {settings.whisper_model} ({device}/{compute_type}, cached in memory).")
+                model = await asyncio.to_thread(_load_whisper_model, settings.whisper_model)
+                segments_iter, info = await asyncio.to_thread(
+                    lambda: model.transcribe(
+                        str(audio),
+                        word_timestamps=True,
+                        vad_filter=False,
+                        no_speech_threshold=0.6,
+                        condition_on_previous_text=False,
+                        beam_size=5,
+                    )
                 )
-            )
-            raw_segments = []
-            for segment in segments_iter:
-                raw_segments.append({
-                    "start": segment.start,
-                    "end": segment.end,
-                    "text": segment.text,
-                    "words": [{"start": word.start, "end": word.end, "word": word.word, "probability": word.probability} for word in (segment.words or [])],
-                })
-            db.set_cached_transcript(tr_cache_key, info.language, raw_segments)
-            db.add_log(project_id, "transcription", "completed", f"Transcribed {len(raw_segments)} segments; detected {info.language}.")
+                raw_segments = []
+                for segment in segments_iter:
+                    raw_segments.append({
+                        "start": segment.start,
+                        "end": segment.end,
+                        "text": segment.text,
+                        "words": [{"start": word.start, "end": word.end, "word": word.word, "probability": word.probability} for word in (segment.words or [])],
+                    })
+                db.set_cached_transcript(tr_cache_key, info.language, raw_segments)
+                db.add_log(project_id, "transcription", "completed", f"Transcribed {len(raw_segments)} segments; detected {info.language}.")
 
         # Audit inter-segment gaps > 2.5s so silent/dropped regions are transparent.
         gaps = []
